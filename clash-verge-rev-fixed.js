@@ -374,25 +374,32 @@ function generateCustomRules(ruleConfigs) {
 }
 
 // 地区定义 (Icons 更新为 GitHub Raw)
+// 单个汉字（美/英/港/韩/德/日）只有在前后都不接汉字时才算地区名：
+// 否则「完**美**」「精**英**」这类词会被误判成 US/GB。
+const loneHan = (chars) => `(?:^|[^\\u4e00-\\u9fff])[${chars}](?![\\u4e00-\\u9fff])`
+
 const allRegionDefinitions = [
   {
     name: 'HK香港',
-    regex: /港|🇭🇰|hongkong|hong kong/i,
+    regex: new RegExp(`香港|港区|港服|${loneHan('港')}|🇭🇰|hong\\s*kong`, 'i'),
     icon: 'https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Hong_Kong.png',
   },
   {
     name: 'US美国',
-    regex: /美|🇺🇸|american|united states/i,
+    regex: new RegExp(
+      `美国|美区|美洲|美西|美东|${loneHan('美')}|🇺🇸|america|united\\s*states`,
+      'i'
+    ),
     icon: 'https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/United_States.png',
   },
   {
     name: 'JP日本',
-    regex: /日本|🇯🇵|japan|iij/i,
+    regex: new RegExp(`日本|日区|日服|东京|大阪|${loneHan('日')}|🇯🇵|japan|iij`, 'i'),
     icon: 'https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Japan.png',
   },
   {
     name: 'KR韩国',
-    regex: /韩|🇰🇷|korea/i,
+    regex: new RegExp(`韩国|韩区|首尔|${loneHan('韩')}|🇰🇷|korea`, 'i'),
     icon: 'https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Korea.png',
   },
   {
@@ -402,26 +409,29 @@ const allRegionDefinitions = [
   },
   {
     name: 'CN中国大陆',
-    // 上游常给台湾节点也贴 🇨🇳 旗帜（实测 `🇨🇳台湾高速01|BGP|流媒体`），
+    // 上游常给台湾节点也贴 🇨🇳 旗帜（实测 `🇨🇳台湾高速01|BGP|流媒体`、`🇨🇳TW-01`），
     // 而 CN 在匹配顺序里排在 TW 之前，会把台湾节点先吃进中国大陆组。
     // exclude 命中的节点直接跳过本地区，交给后面的 TW 组。
-    regex: /中国|🇨🇳|china/i,
-    exclude: /台湾|台灣|🇹🇼|tai\s*wan/i,
+    regex: /中国|大陆|🇨🇳|china/i,
+    exclude: /台湾|台灣|🇹🇼|tai\s*wan|(?:^|[^a-z])tw(?:n)?(?:[^a-z]|$)/i,
     icon: 'https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/China_Map.png',
   },
   {
     name: 'TW台湾省',
-    regex: /台湾|台灣|🇹🇼|taiwan|tai wan/i,
+    regex: /台湾|台灣|🇹🇼|taiwan|tai\s*wan|(?:^|[^a-z])tw(?:n)?(?:[^a-z]|$)/i,
     icon: 'https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/China.png',
   },
   {
     name: 'GB英国',
-    regex: /英|🇬🇧|united kingdom|great britain/i,
+    regex: new RegExp(
+      `英国|英区|英格兰|伦敦|${loneHan('英')}|🇬🇧|united\\s*kingdom|great\\s*britain`,
+      'i'
+    ),
     icon: 'https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/United_Kingdom.png',
   },
   {
     name: 'DE德国',
-    regex: /德国|🇩🇪|germany/i,
+    regex: new RegExp(`德国|德区|法兰克福|${loneHan('德')}|🇩🇪|germany`, 'i'),
     icon: 'https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Germany.png',
   },
   {
@@ -487,10 +497,13 @@ const regionCodeMatchers = Object.entries(regionCodeToName)
   .sort(([left], [right]) => right.length - left.length)
   .map(([code, regionName]) => ({
     regionName,
-    regex: new RegExp(`(?:^|[^A-Z])${code}(?:[^A-Z]|$)`),
+    // 边界不能只是「非大写字母」：否则 `LAX-CN2-01` 的 CN2、`963.9 GB` 的 GB 都会命中。
+    regex: new RegExp(`(?:^|[^A-Z0-9])${code}(?:[^A-Z0-9]|$)`),
   }))
 
 function detectRegionName(name) {
+  // 「963.9 GB」「100GB」是容量单位，不是英国
+  if (/[\d.]\s*[KMGT]B(?![A-Za-z])/i.test(name)) return null
   const upperName = name.toUpperCase()
   const matchedCode = regionCodeMatchers.find(({ regex }) => regex.test(upperName))
   return matchedCode?.regionName || null
@@ -598,8 +611,27 @@ const baseRuleProviders = {
 }
 
 // 倍率正则预编译
-const multiplierRegex =
-  /(?:[xX×✕✖⨉]\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*[xX×✕✖⨉]|倍率\s*[:：]?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*倍(?:率)?)/i
+// 数字必须自成 token：`LAX03` 里的 `X03`、`.5x` 丢掉的小数点都不再算倍率。
+const _ratioNumber = String.raw`(\d*\.\d+|\d+(?:\.\d+)?)`
+const _ratioBoundary = String.raw`(?:^|[^0-9A-Za-z.])`
+const multiplierRegex = new RegExp(
+  _ratioBoundary +
+    String.raw`(?:[xX×✕✖⨉]\s*` +
+    _ratioNumber +
+    String.raw`|` +
+    _ratioNumber +
+    String.raw`\s*[xX×✕✖⨉]|` +
+    _ratioNumber +
+    String.raw`\s*倍(?:率)?)` +
+    String.raw`|倍率\s*[:：]?\s*` +
+    _ratioNumber,
+  'i'
+)
+
+// 订阅里的信息行（剩余流量 / 套餐到期 / 官网地址）不是真节点：
+// 它们不参与地区匹配、也不进测速组，只留在「其他节点」里。
+const infoNodePattern =
+  /剩余流量|剩余|套餐|到期|过期|重置|官网|流量重置|有效期|expire|traffic|remaining/i
 
 function getProxyMultiplier(name) {
   const match = multiplierRegex.exec(name)
@@ -890,7 +922,12 @@ function main(config) {
   const proxyProviderNames =
     isPlainObject(proxyProviders)
       ? Object.entries(proxyProviders)
-          .filter(([_, provider]) => isPlainObject(provider))
+          .filter(
+            ([name, provider]) =>
+              isPlainObject(provider) &&
+              typeof name === 'string' &&
+              name.trim().length > 0
+          )
           .map(([name]) => name)
       : []
 
@@ -962,7 +999,10 @@ function main(config) {
     ...generateCustomRules(customRules),
   ]
   const ruleProviders = { ...baseRuleProviders }
-  const parsedRatioLimit = Number(globalRatioLimit)
+  const rawRatioLimit =
+    typeof globalRatioLimit === 'string' ? globalRatioLimit.trim() : globalRatioLimit
+  // 空串（SubStore 里留空的字段）不能当 0 处理，否则所有节点都被判成高倍率
+  const parsedRatioLimit = rawRatioLimit === '' ? NaN : Number(rawRatioLimit)
   const ratioLimit =
     Number.isFinite(parsedRatioLimit) && parsedRatioLimit >= 0
       ? parsedRatioLimit
@@ -972,7 +1012,8 @@ function main(config) {
   if (allowLan !== null) config['allow-lan'] = allowLan
   if (bindAddress.length > 0) config['bind-address'] = bindAddress
   config['mode'] = 'rule'
-  if (explicitArgKeys.has('ipv6')) config['ipv6'] = ipv6
+  // 只有真正传了布尔值才覆盖顶层 ipv6：非法值（如 'invalid'）应保留客户端原值
+  if (typeof args.ipv6 === 'boolean') config['ipv6'] = ipv6
   config['log-level'] = logLevel
 
   const existingDns = isPlainObject(config.dns) ? config.dns : {}
@@ -1085,8 +1126,14 @@ function main(config) {
 
     if (
       typeof name !== 'string' ||
-      virtualProxyTypes.has(String(proxy.type).toLowerCase())
+      virtualProxyTypes.has(String(proxy.type).trim().toLowerCase())
     ) {
+      continue
+    }
+
+    // 信息行（剩余流量 / 套餐到期 / 官网）不是真节点：不测速、不参与地区匹配
+    if (infoNodePattern.test(name)) {
+      otherProxies.push(name)
       continue
     }
 
