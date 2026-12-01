@@ -402,7 +402,11 @@ const allRegionDefinitions = [
   },
   {
     name: 'CN中国大陆',
+    // 上游常给台湾节点也贴 🇨🇳 旗帜（实测 `🇨🇳台湾高速01|BGP|流媒体`），
+    // 而 CN 在匹配顺序里排在 TW 之前，会把台湾节点先吃进中国大陆组。
+    // exclude 命中的节点直接跳过本地区，交给后面的 TW 组。
     regex: /中国|🇨🇳|china/i,
+    exclude: /台湾|台灣|🇹🇼|tai\s*wan/i,
     icon: 'https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/China_Map.png',
   },
   {
@@ -1097,8 +1101,9 @@ function main(config) {
       continue
     }
 
-    // 尝试匹配地区
+    // 尝试匹配地区（exclude 命中则跳过该地区，避免 🇨🇳 这类旗帜把节点抢到错误地区）
     for (const region of regionDefinitions) {
+      if (region.exclude && region.exclude.test(name)) continue
       if (region.regex.test(name)) {
         regionGroups[region.name].proxies.push(name)
         matched = true
