@@ -85,6 +85,9 @@ const rawArgs =
 
 const normalizedArgumentEntries = Object.entries(rawArgs)
   .filter(([_, value]) => value !== undefined && value !== null)
+  // 空字符串（SubStore 里留空的字段）按「没传」处理：否则 defaultDNS='' 会生成
+  // 空的 dns.nameserver，mihomo 直接以 "NameServer cannot be empty" 拒绝启动。
+  .filter(([_, value]) => !(typeof value === 'string' && value.trim().length === 0))
   .map(([key, value]) => {
     if (typeof value !== 'string') return [key, value]
 
@@ -594,12 +597,20 @@ const customRuleSets = {
 }
 
 // 预定义 Rule Providers
+// 只有 GitHub 托管的资源才需要走 githubProxy（与 geox-url 的拼法一致）
+const withGithubProxy = (url) =>
+  githubProxy && /^https:\/\/(?:github\.com|raw\.githubusercontent\.com)\//.test(url)
+    ? `${githubProxy}${url}`
+    : url
+
 const baseRuleProviders = {
   applications: {
     ...ruleProviderCommon,
     behavior: 'classical',
     format: 'text',
-    url: 'https://github.com/DustinWin/ruleset_geodata/raw/refs/heads/mihomo-ruleset/applications.list',
+    url: withGithubProxy(
+      'https://github.com/DustinWin/ruleset_geodata/raw/refs/heads/mihomo-ruleset/applications.list'
+    ),
     path: './ruleset/DustinWin/applications.list',
   },
   ...Object.fromEntries(
@@ -765,7 +776,8 @@ const serviceConfigs = [
     name: 'Telegram',
     icon: 'https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Telegram.png',
     url: 'https://www.telegram.org/img/website_icon.svg',
-    rules: ['GEOIP,telegram,Telegram'],
+    // 先按域名走 GEOSITE；直连 DC IP 用 GEOIP 兜底，no-resolve 避免对每个域名请求做一次真实 DNS
+    rules: ['GEOSITE,telegram,Telegram', 'GEOIP,telegram,Telegram,no-resolve'],
   },
   {
     key: 'whatsapp',
@@ -802,7 +814,9 @@ const serviceConfigs = [
     providers: [
       {
         key: 'adblockmihomo',
-        url: 'https://github.com/217heidai/adblockfilters/raw/refs/heads/main/rules/adblockmihomo.mrs',
+        url: withGithubProxy(
+          'https://github.com/217heidai/adblockfilters/raw/refs/heads/main/rules/adblockmihomo.mrs'
+        ),
         path: './ruleset/adblockfilters/adblockmihomo.mrs',
         format: 'mrs',
         behavior: 'domain',
@@ -852,7 +866,9 @@ const serviceConfigs = [
     providers: [
       {
         key: 'category-bank-jp',
-        url: 'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/category-bank-jp.mrs',
+        url: withGithubProxy(
+          'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/category-bank-jp.mrs'
+        ),
         path: './ruleset/MetaCubeX/category-bank-jp.mrs',
         format: 'mrs',
         behavior: 'domain',
@@ -963,9 +979,14 @@ function main(config) {
     return candidate
   }
 
+  // 策略名会成为规则的第 3 列，含逗号会把规则拆裂（mihomo 报 proxy [...] not found）
+  const isSafePolicyName = (name) =>
+    typeof name === 'string' && name.length > 0 && !name.includes(',')
+
   const ensureBuiltInProxy = (logicalName, type, extraOptions) => {
     const reusableProxy = proxies.find((proxy) => {
-      if (proxy.type.toLowerCase() !== type) return false
+      if (String(proxy.type).trim().toLowerCase() !== type) return false
+      if (!isSafePolicyName(proxy.name)) return false
       if (proxy.name === logicalName) return true
       return (
         proxy.name.startsWith(`${logicalName}（内置`) &&
@@ -977,6 +998,16 @@ function main(config) {
     const name = allocateName(logicalName, '内置')
     proxies.push({ name, type, ...extraOptions })
     return name
+  }
+
+  // mihomo 把 DIRECT/REJECT/PASS/COMPATIBLE 当内置策略名，订阅里出现同名节点会让
+  // 整份配置报 `proxy DIRECT is the duplicate name` 而拒绝加载，这里改名避让。
+  const reservedPolicyNames = new Set(['DIRECT', 'REJECT', 'PASS', 'COMPATIBLE'])
+  for (const proxy of proxies) {
+    const rawName = String(proxy.name).trim()
+    if (reservedPolicyNames.has(rawName.toUpperCase())) {
+      proxy.name = allocateName(rawName, '节点')
+    }
   }
 
   const directProxyName = ensureBuiltInProxy('直连', 'direct', { udp: true })
@@ -1025,6 +1056,10 @@ function main(config) {
     listen: dnsListen || existingDnsListen || '127.0.0.1:1053',
   }
   delete config['dns']['log-level']
+  // 脚本不使用 fallback（见 dnsConfig 里注释掉的 fallback 段），
+  // profile 里残留的 fallback / fallback-filter 会与本脚本的 DNS 策略冲突
+  delete config['dns'].fallback
+  delete config['dns']['fallback-filter']
   config['profile'] = {
     ...(isPlainObject(config.profile) ? config.profile : {}),
     'store-selected': true,
