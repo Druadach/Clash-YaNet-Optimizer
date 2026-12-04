@@ -3,8 +3,8 @@
 面向 Clash Verge Rev、Mihomo Party 等 Mihomo 客户端的通用优化覆写脚本。
 
 本项目基于 [dahaha-365/YaNet](https://github.com/dahaha-365/YaNet) 的
-[`Mihomo/global_script.js`](https://github.com/dahaha-365/YaNet/blob/8a31a1b62c497c99cbca2bc28d606f163562c754/Mihomo/global_script.js)
-修改，基准版本为 2026-08-07 `8a31a1b62c497c99cbca2bc28d606f163562c754`。
+[`Mihomo/global_script.js`](https://github.com/dahaha-365/YaNet/blob/028cf9c5100d6d6a87d1c28949095e0db24361be/Mihomo/global_script.js)
+修改，基准版本为 2026-11-28 `028cf9c5100d6d6a87d1c28949095e0db24361be`。
 
 ## 主要优化
 
@@ -55,9 +55,11 @@ https://cdn.jsdelivr.net/gh/Druadach/Clash-YaNet-Optimizer@main/clash-verge-rev-
 | `skipIps` | string 或 string[] | 内置保留地址列表 | 嗅探器的 `skip-src-address` 列表；字符串用分号分隔。默认值为`10.0.0.0/8;100.64.0.0/10;127.0.0.0/8;169.254.0.0/16;172.16.0.0/12;192.168.0.0/16;198.18.0.0/16;FC00::/7;FE80::/10;::1/128`。 |
 | `defaultDNS` | string 或 string[] | `119.29.29.29;223.5.5.5` | `dns.default-nameserver`，应填写 IP 地址，多个地址用分号分隔。 |
 | `directDNS` | string 或 string[] | `119.29.29.29;223.5.5.5` | `dns.direct-nameserver`。 |
-| `chinaDNS` | string 或 string[] | `https://doh.pub/dns-query;https://dns.alidns.com/dns-query` | `dns.nameserver`、`proxy-server-nameserver` 及中国站点 DNS 策略使用的地址。 |
+| `chinaDNS` | string 或 string[] | `https://doh.pub/dns-query;https://dns.alidns.com/dns-query` | `dns.nameserver`、`proxy-server-nameserver` 及中国站点 DNS 策略使用的地址；订阅自带 `proxy-server-nameserver` 时会被订阅值覆盖（见 `inheritProxyDNS`）。 |
 | `foreignDNS` | string 或 string[] | `https://dns.google/dns-query;https://dns.adguard-dns.com/dns-query` | GFW、AI 等站点 DNS 策略使用的地址。 |
 | `dns` | boolean | `true` | 控制生成的 `dns.enable`；关闭时同时移除脚本管理的 TUN DNS 劫持。 |
+| `preferH3` | boolean | `false` | 生成的 `dns.prefer-h3`。默认关闭：DoH 走 TCP/HTTPS，在 QUIC/UDP 443 被封的网络里不会卡住；确认该网络 QUIC 可用时可打开。 |
+| `inheritProxyDNS` | boolean | `true` | 订阅自带 `dns.proxy-server-nameserver`（及 `proxy-server-nameserver-policy`）时是否继承。机场的私有节点常只在内网 DNS 里可解析，覆盖成公共 DNS 会让这些节点解析失败、测速全超时；设为 `false` 回到强制 `chinaDNS` 的旧行为。空串/空数组一律不继承。 |
 | `sniffer` | boolean | `false` | 控制生成的 `sniffer.enable`。 |
 | `mode` | string | 空字符串 | DNS 预设：`securest`、`secure`、`default`、`fast`、`fastest`。单独传入的四个 DNS 参数优先于预设。 |
 | `ipv6` | boolean | `false` | 控制生成的 `dns.ipv6`；显式传入时也会写入顶层 `ipv6`。 |

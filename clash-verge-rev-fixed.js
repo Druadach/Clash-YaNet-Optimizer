@@ -2,7 +2,7 @@
  * Clash Verge Rev / Mihomo Party 优化脚本
  * 原作者: dahaha-365 (YaNet)
  * GitHub：https://github.com/dahaha-365/YaNet
- * 基线提交: 8a31a1b62c497c99cbca2bc28d606f163562c754
+ * 基线提交: 028cf9c5100d6d6a87d1c28949095e0db24361be
  * 优化内容: 自动测速、地区模式切换、国家代码识别、倍率识别、自定义规则与安全回退、规范分组名称、俄罗斯专用策略、自定义规则与服务开关、参数解析、DNS/TUN覆盖、非通用端口直连及无效规则配置
  */
 
@@ -66,6 +66,8 @@ const defaultArgs = {
   chinaDNS: _chinaDohDns,
   foreignDNS: _foreignDohDns,
   dns: true,
+  preferH3: false,
+  inheritProxyDNS: true,
   sniffer: false,
   mode: '',
   ipv6: false,
@@ -129,6 +131,8 @@ let {
   chinaDNS,
   foreignDNS,
   dns,
+  preferH3,
+  inheritProxyDNS,
   sniffer,
   mode,
   ipv6,
@@ -165,6 +169,11 @@ autoDetectRegion = normalizeBoolean(
   defaultArgs.autoDetectRegion
 )
 dns = normalizeBoolean(dns, defaultArgs.dns)
+preferH3 = normalizeBoolean(preferH3, defaultArgs.preferH3)
+inheritProxyDNS = normalizeBoolean(
+  inheritProxyDNS,
+  defaultArgs.inheritProxyDNS
+)
 sniffer = normalizeBoolean(sniffer, defaultArgs.sniffer)
 ipv6 = normalizeBoolean(ipv6, defaultArgs.ipv6)
 mode = typeof mode === 'string' ? mode.toLowerCase() : ''
@@ -529,7 +538,7 @@ if (regionSet === 'ALL') {
 const dnsConfig = {
   enable: !!dns,
   ipv6: !!ipv6,
-  'prefer-h3': true,
+  'prefer-h3': !!preferH3,
   'use-hosts': true,
   'use-system-hosts': true,
   'respect-rules': true,
@@ -569,6 +578,15 @@ const dnsConfig = {
     // 'geosite:telegram': foreignDNS,
   },
 }
+
+// 机场的私有节点常只在内网 DNS 里可解析：订阅自带 proxy-server-nameserver 时必须继承，
+// 用公共 DNS 覆盖会让这些节点解析失败、测速全超时（上游 9a19018 修的就是这个）。
+// 空值（空串 / 空数组）不继承，否则 mihomo 报 "NameServer cannot be empty"。
+const usableNameserver = (value) =>
+  typeof value === 'string'
+    ? value.trim().length > 0
+    : Array.isArray(value) &&
+      value.some((item) => typeof item === 'string' && item.trim().length > 0)
 
 // 通用配置
 const ruleProviderCommon = {
@@ -1054,6 +1072,21 @@ function main(config) {
     ...existingDns,
     ...dnsConfig,
     listen: dnsListen || existingDnsListen || '127.0.0.1:1053',
+  }
+  // 机场的私有节点常只在内网 DNS 里可解析：订阅自带 proxy-server-nameserver 时必须继承，
+  // 用公共 DNS 覆盖会让这些节点解析失败、测速全超时（上游 9a19018 修的就是这个）。
+  if (inheritProxyDNS) {
+    const incomingProxyDNS = existingDns['proxy-server-nameserver']
+    if (usableNameserver(incomingProxyDNS)) {
+      config['dns']['proxy-server-nameserver'] = incomingProxyDNS
+    }
+    const incomingProxyPolicy = existingDns['proxy-server-nameserver-policy']
+    if (
+      isPlainObject(incomingProxyPolicy) &&
+      Object.keys(incomingProxyPolicy).length > 0
+    ) {
+      config['dns']['proxy-server-nameserver-policy'] = incomingProxyPolicy
+    }
   }
   delete config['dns']['log-level']
   // 脚本不使用 fallback（见 dnsConfig 里注释掉的 fallback 段），
