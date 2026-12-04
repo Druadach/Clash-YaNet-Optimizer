@@ -640,7 +640,7 @@ const multiplierRegex = new RegExp(
 )
 
 // 订阅里的信息行（剩余流量 / 套餐到期 / 官网地址）不是真节点：
-// 它们不参与地区匹配、也不进测速组，只留在「其他节点」里。
+// 它们不参与地区匹配、也不进测速组，只留在「其他地区」里。
 const infoNodePattern =
   /剩余流量|剩余|套餐|到期|过期|重置|官网|流量重置|有效期|expire|traffic|remaining/i
 
@@ -1229,7 +1229,7 @@ function main(config) {
   const hasOtherGroup =
     otherProxies.length > 0 || proxyProviderNames.length > 0
   const otherGroupName = hasOtherGroup
-    ? allocatePolicyName('其他节点')
+    ? allocatePolicyName('其他地区')
     : null
 
   if (hasOtherGroup) {

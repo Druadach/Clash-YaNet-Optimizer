@@ -47,7 +47,7 @@ https://cdn.jsdelivr.net/gh/Druadach/Clash-YaNet-Optimizer@main/clash-verge-rev-
 | `ruleSet` | string | `all` | 默认启用全部服务组；在 SubStore 链接参数中传入的 `ruleSet` 会覆盖该默认值。传入 `manual` 使用内置受限组合，也可填写用分号或逗号分隔的服务 key，例如 `ruleSet=github;ads` 仅启用 GitHub 和广告过滤。可用服务 key 为：`apple`、`microsoft`、`github`、`google`、`ai`、`spotify`、`youtube`、`bahamut`、`netflix`、`tiktok`、`disney`、`pixiv`、`hbo`、`mediahktw`、`biliintl`、`hulu`、`primevideo`、`telegram`、`line`、`whatsapp`、`games`、`japan`、`russia`、`oracle`、`r2`、`ads`。 |
 | `regionSet` | string | `all` | 生成的地区策略组。可填写用分号或逗号分隔的地区代码，例如 `HK;JP;US`；可用地区代码为：`HK`、`US`、`JP`、`KR`、`SG`、`CN`、`TW`、`GB`、`DE`、`MY`、`TR`、`CA`、`AU`、`RU`。 |
 | `interfaceName` | string | 空字符串 | 非空时写入 Mihomo 的 `interface-name`。 |
-| `excludeHighPercentage` | boolean | `true` | 是否将倍率高于 `globalRatioLimit` 的节点排除出测速组；默认仍保留在手动选择的“其他节点”组中。 |
+| `excludeHighPercentage` | boolean | `true` | 是否将倍率高于 `globalRatioLimit` 的节点排除出测速组；默认仍保留在手动选择的“其他地区”组中。 |
 | `globalRatioLimit` | number | `2` | 高倍率节点阈值，仅接受大于等于 `0` 的数值。 |
 | `enableUrltest` | boolean | `true` | 是否将地区策略组生成为 `url-test`；关闭后地区组改为手动 `select`。 |
 | `enableGlobalUrltest` | boolean | `true` | 是否生成全局自动测速组“⚡ 自动选择”。 |
